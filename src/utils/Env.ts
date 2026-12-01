@@ -35,6 +35,8 @@ import { config } from 'dotenv';
     'SMTP_USER',
     'SMTP_PASS',
     'SMTP_FROM',
+    'REDIS_HOST',
+    'REDIS_PORT',
   ];
 
   let missingEnvVars = [];

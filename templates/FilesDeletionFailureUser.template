@@ -1,0 +1,47 @@
+--------- SUBJECT-TEMPLATE ---------
+We failed to delete your files
+--------- END-SUBJECT-TEMPLATE ---------
+--------- HTML-TEMPLATE ---------
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      :root {
+        font-family: Arial, sans-serif;
+      }
+      p {
+        font-size: 1.2em;
+      }
+
+      footer {
+        margin-top: 80px;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Hi {{username}},</p>
+    <p>
+      We attempted to delete all files from your Cumulonimbus account,
+      but the process failed. Because the automated files deletion process
+      failed, we've sent an alert to our team so that they can carry out a
+      manual deletion of your files. You will receive another email once the
+      manual deletion is completed in approximately 24-48 hours.
+    </p>
+    <footer>
+      This email was sent to "{{to}}" because you requested the deletion
+      of your Cumulonimbus files.
+    </footer>
+  </body>
+</html>
+--------- END-HTML-TEMPLATE ---------
+--------- TEXT-TEMPLATE ---------
+Hi {{username}},
+
+We attempted to delete all files from your Cumulonimbus account, but the process failed. Because the automated files deletion process failed, we've sent an alert to our team so that they can carry out a manual deletion of your files. You will receive another email once the manual deletion is completed in approximately 24-48 hours.
+
+This email was sent to "{{to}}" because you requested the deletion of your Cumulonimbus files.
+
+--------- END-TEXT-TEMPLATE ---------

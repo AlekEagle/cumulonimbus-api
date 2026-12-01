@@ -1,4 +1,4 @@
-import { sequelize, init as initDB } from './index.js';
+import { sequelize } from './index.js';
 import logger from '../utils/LogMachine.js';
 
 import { Model, DataTypes } from 'sequelize';
@@ -32,7 +32,6 @@ export default class SecondFactor extends Model {
 }
 
 export async function initSecondFactor() {
-  await initDB();
   SecondFactor.init(
     {
       id: {

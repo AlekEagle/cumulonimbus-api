@@ -124,9 +124,19 @@ export namespace Errors {
     public readonly message: string = 'Invalid LogLevel';
   }
 
+  export class InvalidPermissionFlags implements Cumulonimbus.Structures.Error {
+    public readonly code = 'INVALID_PERMISSION_FLAGS_ERROR';
+    public readonly message: string = 'Invalid Permission Flags';
+  }
+
   export class InvalidEndpoint implements Cumulonimbus.Structures.Error {
     public readonly code = 'INVALID_ENDPOINT_ERROR';
     public readonly message: string = 'Invalid Endpoint';
+  }
+
+  export class InvalidSubdomain implements Cumulonimbus.Structures.Error {
+    public readonly code = 'INVALID_SUBDOMAIN_ERROR';
+    public readonly message: string = 'Invalid Subdomain';
   }
 
   export class SubdomainNotAllowed implements Cumulonimbus.Structures.Error {

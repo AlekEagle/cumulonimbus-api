@@ -1,4 +1,4 @@
-import { sequelize, init as initDB } from './index.js';
+import { sequelize } from './index.js';
 import logger from '../utils/LogMachine.js';
 import { PermissionFlags } from '../middleware/SessionPermissionChecker.js';
 
@@ -20,7 +20,6 @@ export default class Session extends Model {
 }
 
 export async function initSession() {
-  await initDB();
   Session.init(
     {
       id: {

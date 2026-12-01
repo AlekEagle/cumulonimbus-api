@@ -1,0 +1,47 @@
+--------- SUBJECT-TEMPLATE ---------
+Your files have been successfully deleted
+--------- END-SUBJECT-TEMPLATE ---------
+--------- HTML-TEMPLATE ---------
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      :root {
+        font-family: Arial, sans-serif;
+      }
+      p {
+        font-size: 1.2em;
+      }
+
+      footer {
+        margin-top: 80px;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Hi {{username}},</p>
+    <p>
+      We just wanted to let you know that we finished deleting all files from your Cumulonimbus
+      account.
+    </p>
+    {{#staffInitiated}}<p>This deletion was initiated by a staff member.</p>{{/staffInitiated}}
+    <footer>
+      This email was sent to "{{to}}" because {{#staffInitiated}}a staff member{{/staffInitiated}}{{^staffInitiated}}you{{/staffInitiated}} requested the deletion of your
+      Cumulonimbus files.
+    </footer>
+  </body>
+</html>
+--------- END-HTML-TEMPLATE ---------
+--------- TEXT-TEMPLATE ---------
+Hi {{username}},
+
+We just wanted to let you know that we finished deleting all files from your Cumulonimbus account.
+
+{{#staffInitiated}}This deletion was initiated by a staff member.{{/staffInitiated}}
+
+This email was sent to "{{to}}" because {{#staffInitiated}}a staff member{{/staffInitiated}}{{^staffInitiated}}you{{/staffInitiated}} requested the deletion of your Cumulonimbus files.
+
+--------- END-TEXT-TEMPLATE ---------

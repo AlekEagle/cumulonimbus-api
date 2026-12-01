@@ -9,7 +9,6 @@ import {
   RATELIMIT_BURST_MAX,
   RATELIMIT_BURST_WINDOW,
 } from '../utils/Constants.js';
-import MemoryRatelimitStorage from '../utils/Ratelimit/Storage/Memory.js';
 import logger from '../utils/LogMachine.js';
 import type { RequestHandler, Request, Response, Send } from 'express';
 
@@ -62,14 +61,19 @@ function appendHeaders(res: Response): void {
 
   // Set the ratelimit headers in the response.
   res.setHeader('RateLimit-Limit', String(res.ratelimit.data.max));
+  // This response is counted, but its storage write has not completed yet.
   res.setHeader(
     'RateLimit-Remaining',
     String(
-      res.ratelimit.data.max -
-        Object.values(res.ratelimit.data.requests).reduce(
-          (acc, curr) => acc + curr,
-          0,
-        ),
+      Math.max(
+        0,
+        res.ratelimit.data.max -
+          Object.values(res.ratelimit.data.requests).reduce(
+            (acc, curr) => acc + curr,
+            0,
+          ) -
+          1,
+      ),
     ),
   );
   res.setHeader('RateLimit-Bucket', String(res.ratelimit.subject.bucket));
@@ -78,8 +82,11 @@ function appendHeaders(res: Response): void {
     res.setHeader(
       'RateLimit-Reset',
       String(
-        Math.floor(
-          (res.ratelimit.data.expiresAt.getTime() - Date.now()) / 1000,
+        Math.max(
+          0,
+          Math.floor(
+            (res.ratelimit.data.expiresAt.getTime() - Date.now()) / 1000,
+          ),
         ),
       ),
     );
@@ -89,12 +96,13 @@ function appendHeaders(res: Response): void {
 export default function Ratelimit(
   opts: Partial<RatelimitOptions> = {},
 ): RequestHandler {
+  if (!opts.storage) throw new Error('A Ratelimit storage must be provided');
   // Construct options
   const options: RatelimitOptions = {
     ...defaultRatelimitOptions,
     ...opts,
     burst: { ...defaultRatelimitOptions.burst, ...opts.burst },
-    storage: opts.storage ?? new MemoryRatelimitStorage(),
+    storage: opts.storage,
   };
   logger.debug('Ratelimit constructed for bucket: ' + options.bucket);
   return async (req, res, next) => {
@@ -118,16 +126,13 @@ export default function Ratelimit(
         ? await options.max(req, res)
         : options.max;
 
-    let rlEntry: RatelimitEntry | null = null;
-    if ((rlEntry = await options.storage.get(subject)) === null) {
-      rlEntry = await options.storage.set(subject, {
-        expiresAt: new Date(receivedAt + options.window),
-        requests: {},
-        max,
-      });
-    }
+    const rlEntry: RatelimitEntry = await options.storage.getOrCreate(subject, {
+      expiresAt: new Date(receivedAt + options.window),
+      requests: {},
+      max,
+    });
     // Append ratelimit object to the response
-    res.ratelimit = {
+    const ratelimit = {
       headersSet: false,
       skipped: false,
       get requestTime() {
@@ -140,20 +145,17 @@ export default function Ratelimit(
         return rlEntry.data;
       },
     };
+    res.ratelimit = ratelimit;
 
-    // Override the default `res.end` so we can handle final ratelimit header setting.
-    if (!res._originalSend) res._originalSend = res.send.bind(res);
+    // Chain send wrappers so every applicable bucket records the response.
+    const previousSend = res.send.bind(res);
+    let recorded = false;
     const patchedSend: Send = (body) => {
+      if (recorded) return previousSend(body);
+      recorded = true;
       logger.debug(
         `Sending response for bucket: ${subject.bucket} and subject: ${subject.subject}`,
       );
-      if (!res.ratelimit)
-        throw new Error(
-          'Ratelimit object is missing on response for bucket: ' +
-            subject.bucket +
-            ' and subject: ' +
-            subject.subject,
-        );
 
       // Should we ignore this one boss?
       if (
@@ -161,14 +163,20 @@ export default function Ratelimit(
           ...options.ignoreStatusCodes,
           ...RATELIMIT_ALWAYS_IGNORED_STATUS_CODES,
         ].includes(res.statusCode) ||
-        res.ratelimit.skipped
+        ratelimit.skipped
       ) {
-        res.header('RateLimit-Skipped', 'true');
+        if (res.ratelimit === ratelimit)
+          res.header('RateLimit-Skipped', 'true');
       } else {
-        rlEntry.pushRequest(receivedAt);
-        appendHeaders(res);
+        if (res.ratelimit === ratelimit) appendHeaders(res);
+        void rlEntry.pushRequest(receivedAt).catch((error) => {
+          logger.error(
+            `Failed to record ratelimit request for bucket: ${subject.bucket} and subject: ${subject.subject}`,
+            error,
+          );
+        });
       }
-      return res._originalSend!(body);
+      return previousSend(body);
     };
     res.send = patchedSend;
 
@@ -191,6 +199,7 @@ export default function Ratelimit(
 
     // Did we exceed any ratelimit quota?
     if (standardQuotaExceeded || burstQuotaExceeded) {
+      let retryAt = rlEntry.data.expiresAt.getTime();
       if (standardQuotaExceeded) {
         logger.debug(
           `Standard ratelimit exceeded for bucket: ${subject.bucket} and subject: ${subject.subject}`,
@@ -214,18 +223,26 @@ export default function Ratelimit(
               Number(timestampA) - Number(timestampB),
           );
 
-        res.header(
-          'RateLimit-Reset',
-          String(
-            Math.ceil(
-              (Number(burstWindowRequests[0][0]) +
-                options.burst.window -
-                receivedAt) /
-                1000,
-            ),
-          ),
+        let burstCount = burstWindowRequests.reduce(
+          (sum, [, score]) => sum + score,
+          0,
         );
+        for (const [timestamp, score] of burstWindowRequests) {
+          burstCount -= score;
+          if (burstCount < options.burst.max) {
+            retryAt = Math.min(
+              retryAt,
+              Number(timestamp) + options.burst.window + 1,
+            );
+            break;
+          }
+        }
       }
+      const retryAfter = String(
+        Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)),
+      );
+      res.header('Retry-After', retryAfter);
+      if (!standardQuotaExceeded) res.header('RateLimit-Reset', retryAfter);
       res.status(429).json(new Errors.RateLimited());
       return;
     } else next();

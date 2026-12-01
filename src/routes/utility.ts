@@ -1,4 +1,4 @@
-import { app } from '../index.js';
+import { app } from '../utils/app.js';
 import redisMessaging from '../utils/RedisMessagingMachine.js';
 import logger from '../utils/LogMachine.js';
 import { Level } from '../utils/Logger.js';

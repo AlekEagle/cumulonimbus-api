@@ -1,4 +1,4 @@
-import { sequelize, init as initDB } from './index.js';
+import { sequelize } from './index.js';
 import logger from '../utils/LogMachine.js';
 
 import { Model, DataTypes } from 'sequelize';
@@ -11,10 +11,10 @@ export default class User extends Model {
   declare staff: boolean;
   declare domain: string;
   declare subdomain: string | null;
-  declare verifiedAt: Date | null;
-  declare bannedAt: Date | null;
   declare twoFactorBackupCodes: string[] | null;
   declare twoFactorBackupCodeUsedAt: Date | null;
+  declare verifiedAt: Date | null;
+  declare bannedAt: Date | null;
   declare createdAt: Date;
   declare updatedAt: Date;
   declare deletingAt: Date | null;
@@ -25,7 +25,6 @@ export default class User extends Model {
 }
 
 export async function initUser() {
-  await initDB();
   User.init(
     {
       id: {

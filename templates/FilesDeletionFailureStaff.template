@@ -1,0 +1,40 @@
+--------- SUBJECT-TEMPLATE ---------
+Cumulonimbus Files Deletion Failure Alert
+--------- END-SUBJECT-TEMPLATE ---------
+--------- HTML-TEMPLATE ---------
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      :root {
+        font-family: Arial, sans-serif;
+      }
+      p {
+        font-size: 1.2em;
+      }
+
+      footer {
+        margin-top: 80px;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p>
+      The automated files deletion process for the following user has failed:
+    </p>
+    <p><strong>{{userId}} ({{userEmail}})</strong></p>
+    <footer>This is an automated alert from the Cumulonimbus system.</footer>
+  </body>
+</html>
+--------- END-HTML-TEMPLATE ---------
+--------- TEXT-TEMPLATE ---------
+The automated files deletion process for the following user has failed:
+
+{{userId}} ({{userEmail}})
+
+This is an automated alert from the Cumulonimbus system.
+
+--------- END-TEXT-TEMPLATE ---------

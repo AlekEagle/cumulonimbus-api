@@ -1,19 +1,18 @@
 [Unit]
 Description=Cumulonimbus API Instance #%i
-Requires=network-online.target
-Requires=postgresql.service
-Requires=redis.service
-Requires=nginx.service
-After=network-online.target
+Requires=network-online.target postgresql.service redis.service
+After=network-online.target postgresql.service redis.service
 
 [Service]
 Type=simple
 Environment=INSTANCE=%i
 Restart=always
+RestartSec=5s
 # TO BE FILLED BY OEM
 User=cumulonimbus
 Group=cumulonimbus
 WorkingDirectory=/opt/cumulonimbus/api
+# Environment=PORT=8000 # Set the port the API should listen on as described in the example.env file
 # END OF TO BE FILLED BY OEM
 ExecStart=/usr/bin/node --use-system-ca ./
 

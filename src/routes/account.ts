@@ -1,10 +1,11 @@
-import { app, ratelimitStore } from '../index.js';
+import { app, ratelimitStore } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors, Success } from '../utils/TemplateResponses.js';
 import {
   USERNAME_REGEX,
   EMAIL_REGEX,
   PASSWORD_HASH_ROUNDS,
+  MAX_PASSWORD_LENGTH_BYTES,
   OMITTED_USER_FIELDS,
 } from '../utils/Constants.js';
 import SubdomainFormatter from '../utils/SubdomainFormatter.js';
@@ -49,9 +50,8 @@ logger.debug('Loading: Account Routes...');
 app.post(
   // MARK: POST /api/register
   '/api/register',
-  KillSwitch(KillSwitches.ACCOUNT_CREATE),
-  KillSwitch(KillSwitches.ACCOUNT_EMAIL_VERIFY),
-  AutoTrim(['password', 'confirmPassword']),
+  KillSwitch([KillSwitches.ACCOUNT_CREATE, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
+  AutoTrim(['password']),
   BodyValidator({
     username: 'string',
     email: 'string',
@@ -90,6 +90,17 @@ app.post(
 
     if (!EMAIL_REGEX.test(req.body.email))
       return res.status(400).json(new Errors.InvalidEmail());
+
+    // Is the password longer than the maximum allowed length.
+    if (
+      Buffer.byteLength(req.body.password, 'utf-8') > MAX_PASSWORD_LENGTH_BYTES
+    )
+      return res.status(400).json(new Errors.BodyTooLarge());
+
+    // If the password is empty, return an error.
+    if (req.body.password.length === 0) {
+      return res.status(400).json(new Errors.MissingFields(['password']));
+    }
 
     // Check if the username or email are already in use.
     const existingUser = await User.findOne({
@@ -281,6 +292,7 @@ app.put(
   // MARK: PUT /api/users/me/username
   '/api/users/me/username',
   KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   AutoTrim(),
   BodyValidator({
@@ -395,8 +407,7 @@ app.put(
 app.put(
   // MARK: PUT /api/users/me/email
   '/api/users/me/email',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
-  KillSwitch(KillSwitches.ACCOUNT_EMAIL_VERIFY),
+  KillSwitch([KillSwitches.ACCOUNT_MODIFY, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
   ReverifyIdentity(),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   AutoTrim(),
@@ -531,12 +542,14 @@ app.put(
 );
 
 app.put(
-  // MARK: PUT /api/users/verify
-  '/api/users/verify',
+  // MARK: PUT /api/users/me/verify
+  '/api/users/me/verify',
+  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  SessionChecker(),
   BodyValidator({
     token: 'string',
   }),
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   async (
     req: Request<{}, null, { token: string }>,
     res: Response<
@@ -544,7 +557,6 @@ app.put(
     >,
   ) => {
     try {
-      logger.debug('Received email verification request.');
       const result = await validateToken(
         req.body.token,
         TokenPurpose.EMAIL_VERIFICATION,
@@ -554,39 +566,27 @@ app.put(
         logger.error(result);
         return res.status(400).json(new Errors.InvalidVerificationToken());
       } else {
-        // Find the user that we're verifying
-        const user = await User.findOne({
-          where: {
-            id: result.payload.sub,
-            email: result.payload.jti,
-          },
-        });
-        // If there's no user, return an InvalidVerificationToken error
-        if (!user) {
-          logger.debug(`Could not find user with ID ${result.payload.sub}.`);
-          return res.status(400).json(new Errors.InvalidVerificationToken());
-        }
+        // Ensure the token belongs to the currently authenticated user.
+        if (req.user!.id !== result.payload.sub)
+          return res.status(403).json(new Errors.InvalidUser());
 
-        if (user.verifiedAt)
+        if (req.user!.verifiedAt)
           return res.status(400).json(new Errors.EmailAlreadyVerified());
 
-        if (user.email !== result.payload.jti) {
+        if (req.user!.email !== result.payload.jti) {
           logger.debug(
-            `User email ${user.email} does not match the email in the verification token ${result.payload.jti}.`,
+            `User email ${req.user!.email} does not match the email in the verification token ${result.payload.jti}.`,
           );
           return res.status(400).json(new Errors.InvalidVerificationToken());
         }
 
-        // If the user is banned, return a Banned error
-        if (user.bannedAt) return res.status(403).json(new Errors.Banned());
-
         // Update the user's email verification status.
-        await user.update({
+        await req.user!.update({
           verifiedAt: new Date(),
         });
 
         logger.debug(
-          `User ${user.username} (${user.id}) verified their email.`,
+          `User ${req.user!.username} (${req.user!.id}) verified their email.`,
         );
 
         return res.status(200).json(new Success.VerifyEmail());
@@ -681,8 +681,7 @@ app.delete(
 app.get(
   // MARK: GET /api/users/me/verify
   '/api/users/me/verify',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
-  KillSwitch(KillSwitches.ACCOUNT_EMAIL_VERIFY),
+  KillSwitch([KillSwitches.ACCOUNT_MODIFY, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   SessionChecker(),
   Ratelimit({
@@ -1065,6 +1064,10 @@ app.put(
       let subdomain = req.body.subdomain
         ? SubdomainFormatter(req.body.subdomain)
         : null;
+
+      // If the subdomain contains punycode, return an error.
+      if (subdomain && subdomain.startsWith('xn--'))
+        return res.status(400).json(new Errors.InvalidSubdomain());
 
       // Check if the subdomain exceeds the maximum length.
       if (subdomain && subdomain.length > 63)

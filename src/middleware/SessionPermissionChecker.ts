@@ -69,6 +69,13 @@ export default function SessionPermissionChecker(
       );
       next();
     } else if (requiredPermissionFlags === undefined) {
+      // Check if the session has invalid permissionFlags (negative value).
+      if (req.session.permissionFlags < 0) {
+        logger.warn(
+          `User ${req.user.username}'s (${req.user.id}) session ${req.session.name} (${req.session.id}) has invalid permissionFlags: ${req.session.permissionFlags}`,
+        );
+        return res.status(403).json(new Errors.InsufficientPermissions());
+      }
       // If the requiredPermissionFlags are not defined, then the route is assumed to only be available to standard browser sessions.
       if (req.session.permissionFlags === null) {
         next();

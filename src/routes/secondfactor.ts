@@ -1,4 +1,4 @@
-import { app, ratelimitStore } from '../index.js';
+import { app, ratelimitStore } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors, Success } from '../utils/TemplateResponses.js';
 import KillSwitch from '../middleware/KillSwitch.js';

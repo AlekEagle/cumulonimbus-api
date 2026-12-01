@@ -1,4 +1,4 @@
-import { sequelize, init as initDB } from './index.js';
+import { sequelize } from './index.js';
 import logger from '../utils/LogMachine.js';
 
 import { Model, DataTypes } from 'sequelize';
@@ -15,7 +15,6 @@ export default class Domain extends Model {
 }
 
 export async function initDomain() {
-  await initDB();
   Domain.init(
     {
       id: {

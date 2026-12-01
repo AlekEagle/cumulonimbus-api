@@ -1,4 +1,4 @@
-import { app, ratelimitStore } from '../index.js';
+import { app, ratelimitStore } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors, Success } from '../utils/TemplateResponses.js';
 import User from '../DB/User.js';
@@ -25,12 +25,14 @@ import SecondFactor from '../DB/SecondFactor.js';
 import Session from '../DB/Session.js';
 import SessionPermissionChecker, {
   PermissionFlags,
+  PermissionGroups,
 } from '../middleware/SessionPermissionChecker.js';
 import ReverifyIdentity from '../middleware/ReverifyIdentity.js';
+import { MAX_PASSWORD_LENGTH_BYTES } from '../utils/Constants.js';
 
 import { Request, Response } from 'express';
 import Bcrypt from 'bcrypt';
-import { fn, col, where, Op } from 'sequelize';
+import { Op } from 'sequelize';
 import ms from 'ms';
 import { randomUUID } from 'node:crypto';
 
@@ -40,7 +42,7 @@ app.post(
   // MARK: POST /api/login
   '/api/login',
   KillSwitch(KillSwitches.ACCOUNT_LOGIN),
-  AutoTrim(),
+  AutoTrim(['password']),
   BodyValidator({
     'username': new ExtendedValidBodyTypes().string(),
     'password': new ExtendedValidBodyTypes().string().notRequired(),
@@ -88,7 +90,10 @@ app.post(
       sessionID = randomUUID();
 
     // If request doesn't have a 2fa challenge OR password, return an error.
-    if (!('password' in req.body) && !('2fa' in req.body)) {
+    if (
+      (!('password' in req.body) || req.body.password.length === 0) &&
+      !('2fa' in req.body)
+    ) {
       return res.status(400).json(new Errors.MissingFields(['password']));
     }
     if ('password' in req.body) {
@@ -113,6 +118,13 @@ app.post(
 
         // If the user is banned, return a Banned error.
         if (user.bannedAt) return res.status(403).json(new Errors.Banned());
+
+        // Is the password longer than the maximum allowed length.
+        if (
+          Buffer.byteLength(req.body.password, 'utf-8') >
+          MAX_PASSWORD_LENGTH_BYTES
+        )
+          return res.status(400).json(new Errors.BodyTooLarge());
 
         // Compare the given password with the user's password.
         if (!(await Bcrypt.compare(req.body.password, user.password)))
@@ -237,6 +249,13 @@ app.post(
       sessionID,
       req.body.longLived || false,
     );
+
+    if (req.body.permissionFlags < 0)
+      return res.status(400).json(new Errors.InvalidPermissionFlags());
+
+    // If the user is not staff but tried including staff permission flags, return an error.
+    if (!req.user.staff && req.body.permissionFlags & PermissionGroups.STAFF)
+      return res.status(400).json(new Errors.InvalidPermissionFlags());
 
     // Create a new session for the user.
     const session = await Session.create({

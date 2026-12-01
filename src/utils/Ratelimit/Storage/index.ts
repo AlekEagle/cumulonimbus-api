@@ -34,8 +34,14 @@ export class RatelimitEntry {
     requestTime: number,
     score: number = 1,
   ): Promise<this> {
-    this._data.requests[requestTime] = score;
-    await this._parent.set(this._subject, this._data);
+    await this._parent.pushRequest(
+      this._subject,
+      requestTime,
+      score,
+      this._data,
+    );
+    this._data.requests[requestTime] =
+      (this._data.requests[requestTime] ?? 0) + score;
     return this;
   }
 }
@@ -99,6 +105,29 @@ export default class BaseRatelimitStorage {
     data: RatelimitData,
   ): Promise<RatelimitEntry> {
     throw new Error("Method 'set' must be implemented in the subclass.");
+  }
+
+  /**
+   * Atomically get the entry for a subject, creating it with `data` if it doesn't exist.
+   */
+  public getOrCreate(
+    subject: RatelimitSubject,
+    data: RatelimitData,
+  ): Promise<RatelimitEntry> {
+    throw new Error("Method 'getOrCreate' must be implemented in the subclass.");
+  }
+
+  /**
+   * Atomically add `score` to the request at `requestTime` without touching other requests.
+   * `data` supplies the entry's expiry and max so an entry that expired mid-flight is recreated validly.
+   */
+  public pushRequest(
+    subject: RatelimitSubject,
+    requestTime: number,
+    score: number,
+    data: RatelimitData,
+  ): Promise<void> {
+    throw new Error("Method 'pushRequest' must be implemented in the subclass.");
   }
 
   public delete(subject: RatelimitSubject): Promise<RatelimitEntry | null> {

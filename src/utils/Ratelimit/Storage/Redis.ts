@@ -86,6 +86,48 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
     return new RatelimitEntry(subject, data, this);
   }
 
+  public async getOrCreate(subject: RatelimitSubject, data: RatelimitData) {
+    const key = RedisRatelimitStorage.subjectToKey(subject);
+    const expiresAt = data.expiresAt.getTime();
+    if (expiresAt - Date.now() <= 0) {
+      throw new Error(
+        `Cannot set ratelimit entry with non-positive TTL for entry (bucket: ${subject.bucket}, subject: ${subject.subject})`,
+      );
+    }
+    await this.ready;
+    const tx = this.client
+      .multi()
+      .hSetNX(key, 'max', String(data.max))
+      .hSetNX(key, 'expiresAt', String(expiresAt))
+      .pExpireAt(key, expiresAt, 'NX');
+    for (const [ts, cost] of Object.entries(data.requests)) {
+      tx.hSetNX(key, `req:${ts}`, String(cost));
+    }
+    const results = await tx.hGetAll(key).exec();
+    return this.hydrate(
+      subject,
+      results[results.length - 1] as unknown as Record<string, string>,
+    );
+  }
+
+  public async pushRequest(
+    subject: RatelimitSubject,
+    requestTime: number,
+    score: number,
+    data: RatelimitData,
+  ) {
+    const key = RedisRatelimitStorage.subjectToKey(subject);
+    const expiresAt = data.expiresAt.getTime();
+    await this.ready;
+    await this.client
+      .multi()
+      .hIncrByFloat(key, `req:${requestTime}`, score)
+      .hSetNX(key, 'max', String(data.max))
+      .hSetNX(key, 'expiresAt', String(expiresAt))
+      .pExpireAt(key, expiresAt, 'NX')
+      .exec();
+  }
+
   public async delete(subject: RatelimitSubject) {
     const entry = await this.get(subject).catch(() => null);
     if (entry) {

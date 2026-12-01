@@ -1,4 +1,4 @@
-import { app, ratelimitStore } from '../index.js';
+import { app, ratelimitStore } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors } from '../utils/TemplateResponses.js';
 import File from '../DB/File.js';
@@ -69,6 +69,36 @@ function looksLikeHtml(buffer: Buffer): boolean {
   return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
 }
 
+function looksLikeSvg(buffer: Buffer): boolean {
+  const head = buffer
+    .subarray(0, 512)
+    .toString('utf8')
+    .replace(/^\uFEFF/, '');
+  const first = head.search(/\S/);
+  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
+  return trimmed.startsWith('<svg');
+}
+
+function looksLikeXml(buffer: Buffer): boolean {
+  const head = buffer
+    .subarray(0, 512)
+    .toString('utf8')
+    .replace(/^\uFEFF/, '');
+  const first = head.search(/\S/);
+  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
+  return trimmed.startsWith('<?xml');
+}
+
+function looksLikeJson(buffer: Buffer): boolean {
+  const head = buffer
+    .subarray(0, 512)
+    .toString('utf8')
+    .replace(/^\uFEFF/, '');
+  const first = head.search(/\S/);
+  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
+  return trimmed.startsWith('{') || trimmed.startsWith('[');
+}
+
 function isTextBuffer(buffer: Buffer): boolean {
   try {
     new TextDecoder('utf-8', { fatal: true }).decode(buffer);
@@ -88,6 +118,9 @@ async function detectExtension(buffer: Buffer): Promise<string> {
   if (!detected) {
     // No known binary signature — classify text content.
     if (looksLikeHtml(buffer)) return 'html';
+    if (looksLikeSvg(buffer)) return 'svg';
+    if (looksLikeXml(buffer)) return 'xml';
+    if (looksLikeJson(buffer)) return 'json';
     if (isTextBuffer(buffer)) return 'txt';
     return 'bin';
   }
@@ -117,11 +150,7 @@ async function detectExtension(buffer: Buffer): Promise<string> {
   return container ? `tar.${container[1]}` : detected.ext;
 }
 
-/**
- * Multer rejects oversized files as a middleware error (LIMIT_FILE_SIZE),
- * which would otherwise fall through to the generic 500 handler. Catch it
- * here and return our own error response instead.
- */
+// Catch errors where the body is too large as well as unexpected file fields.
 function multerUpload(): RequestHandler {
   const upload = Multer({
     limits: { fileSize: MAX_FILE_SIZE_BYTES },
@@ -129,9 +158,25 @@ function multerUpload(): RequestHandler {
 
   return (req, res, next) => {
     upload(req, res, (err) => {
-      if ((err as { code?: string } | undefined)?.code === 'LIMIT_FILE_SIZE')
-        return res.status(413).json(new Errors.BodyTooLarge());
-      next(err);
+      if (err === undefined) return next();
+      switch ((err as { code?: string } | undefined)?.code) {
+        case 'LIMIT_FILE_SIZE':
+          logger.warn(
+            `User ${req.user?.username} (${req.user?.id}) attempted to upload a file that exceeds the size limit.`,
+          );
+          return res.status(413).json(new Errors.BodyTooLarge());
+        case 'LIMIT_UNEXPECTED_FILE':
+          logger.warn(
+            `User ${req.user?.username} (${req.user?.id}) attempted to upload an unexpected file field.`,
+          );
+          return res.status(400).json(new Errors.MissingFields(['file']));
+        default:
+          logger.error(
+            `User ${req.user?.username} (${req.user?.id}) encountered an unexpected error during file upload:`,
+            err,
+          );
+          return res.status(500).json(new Errors.Internal());
+      }
     });
   };
 }

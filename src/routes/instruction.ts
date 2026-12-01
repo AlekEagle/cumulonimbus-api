@@ -1,4 +1,4 @@
-import { app } from '../index.js';
+import { app } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors, Success } from '../utils/TemplateResponses.js';
 import AutoTrim from '../middleware/AutoTrim.js';

@@ -13,7 +13,6 @@ import _Structures, {
 
 import { DetectResult } from 'node-device-detector';
 import { PublicKeyCredentialCreationOptionsJSON } from '@simplewebauthn/server';
-import { Send } from 'express';
 
 export {};
 declare global {
@@ -41,8 +40,8 @@ declare global {
       SMTP_USER: string;
       SMTP_PASS: string;
       SMTP_FROM: string;
-      REDIS_HOST?: string;
-      REDIS_PORT?: string;
+      REDIS_HOST: string;
+      REDIS_PORT: string;
       REDIS_USER?: string;
       REDIS_PASS?: string;
       HOST?: string;
@@ -60,7 +59,6 @@ declare global {
     }
 
     interface Response {
-      _originalSend?: Send;
       ratelimit?: {
         headersSet: boolean;
         skipped: boolean;

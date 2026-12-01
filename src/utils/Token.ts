@@ -1,5 +1,13 @@
 // All of the cool JWT stuffs
-import { importX509, importPKCS8, KeyObject, SignJWT, jwtVerify } from 'jose';
+import {
+  importX509,
+  importPKCS8,
+  SignJWT,
+  jwtVerify,
+  exportJWK,
+  calculateJwkThumbprint,
+  type KeyObject,
+} from 'jose';
 // We need this to read the JWT public and private keypair
 import { readFile } from 'node:fs/promises';
 // We need this to see if the keypair files exist
@@ -46,14 +54,16 @@ export declare interface TokenGenerationResult<T = Record<string, string>> {
 }
 
 // After we import the keys, store them to reduce disk activity
-let pubKey: KeyObject, privKey: KeyObject;
+let pubKey: KeyObject,
+  privKey: KeyObject,
+  kid: Awaited<ReturnType<typeof calculateJwkThumbprint>>;
 
 function generateBaseToken(
   data: Record<string, string> = {},
   purpose: TokenPurpose,
 ): SignJWT {
   return new SignJWT({ ...data, purpose: TokenPurpose[purpose] })
-    .setProtectedHeader({ alg: TOKEN_ALGORITHM, typ: TOKEN_TYPE })
+    .setProtectedHeader({ alg: TOKEN_ALGORITHM, typ: TOKEN_TYPE, kid })
     .setIssuedAt()
     .setIssuer(
       process.env.TOKEN_ISSUERS.split(',')
@@ -72,7 +82,10 @@ async function blessToken<T = Record<string, string>>(
 // Import the certificates from disk
 export async function importCertificates() {
   // Do not re-import certificates if we already have them
-  if (pubKey && privKey) return;
+  if (pubKey && privKey) {
+    console.warn('Certificates already imported, skipping re-import.');
+    return;
+  }
   // Check if the certificates exist
   if (!existsSync('./certs/jwt.crt') || !existsSync('./certs/jwt.pem')) {
     throw new Error(
@@ -89,6 +102,7 @@ export async function importCertificates() {
       await readFile('./certs/jwt.pem', 'utf8'),
       'ES256',
     );
+    kid = await calculateJwkThumbprint(await exportJWK(pubKey));
   } catch (e) {
     throw new Error('Failed to import certificates: ' + e);
   }

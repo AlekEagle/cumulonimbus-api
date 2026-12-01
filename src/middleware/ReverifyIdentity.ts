@@ -5,6 +5,7 @@ import {
   generateSecondFactorChallenge,
   verifySecondFactor,
 } from '../utils/SecondFactor.js';
+import { MAX_PASSWORD_LENGTH_BYTES } from '../utils/Constants.js';
 
 import { RequestHandler } from 'express';
 import Bcrypt from 'bcrypt';
@@ -84,8 +85,15 @@ export default function ReverifyIdentity(
       }
     } else {
       // They are not responding to a second factor challenge. Do they have their password to reverify their identity?
-      if (!req.body.password)
+      if (!req.body.password || req.body.password.length === 0)
         return res.status(400).json(new Errors.MissingFields(['password']));
+      // Is the password longer than the maximum allowed length.
+      else if (
+        Buffer.byteLength(req.body.password, 'utf-8') >
+        MAX_PASSWORD_LENGTH_BYTES
+      )
+        return res.status(400).json(new Errors.BodyTooLarge());
+      // Do the passwords match?
       else if (!(await Bcrypt.compare(req.body.password, req.user.password)))
         return res.status(401).json(new Errors.InvalidPassword());
       else {
