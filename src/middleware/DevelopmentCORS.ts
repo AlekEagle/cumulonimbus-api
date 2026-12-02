@@ -10,7 +10,7 @@ export default function (): RequestHandler {
       );
       res.header(
         'Access-Control-Expose-Headers',
-        'X-RateLimit-Limit,X-RateLimit-Remaining,X-RateLimit-Reset,RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset,Retry-After,Content-Length,Content-Range',
+        'RateLimit-Limit,RateLimit-Remaining,RateLimit-Reset,RateLimit-Bucket,RateLimit-Reason,RateLimit-Skipped,Retry-After,Content-Length,Content-Range',
       );
       if (req.method === 'OPTIONS') {
         res.header(

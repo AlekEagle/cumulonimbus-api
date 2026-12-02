@@ -77,19 +77,18 @@ function appendHeaders(res: Response): void {
     ),
   );
   res.setHeader('RateLimit-Bucket', String(res.ratelimit.subject.bucket));
-  // Skip setting the reset header if it has already been set by burst quota.
-  if (!res.getHeader('RateLimit-Reset'))
-    res.setHeader(
-      'RateLimit-Reset',
-      String(
-        Math.max(
-          0,
-          Math.floor(
-            (res.ratelimit.data.expiresAt.getTime() - Date.now()) / 1000,
-          ),
+  // Set the reset header to indicate when the rate limit will be reset, requests that are ratelimited will receive an additional Retry-After header based on this value.
+  res.setHeader(
+    'RateLimit-Reset',
+    String(
+      Math.max(
+        0,
+        Math.floor(
+          (res.ratelimit.data.expiresAt.getTime() - Date.now()) / 1000,
         ),
       ),
-    );
+    ),
+  );
   res.ratelimit.headersSet = true;
 }
 
@@ -165,8 +164,10 @@ export default function Ratelimit(
         ].includes(res.statusCode) ||
         ratelimit.skipped
       ) {
-        if (res.ratelimit === ratelimit)
+        if (res.ratelimit === ratelimit) {
+          appendHeaders(res);
           res.header('RateLimit-Skipped', 'true');
+        }
       } else {
         if (res.ratelimit === ratelimit) appendHeaders(res);
         void rlEntry.pushRequest(receivedAt).catch((error) => {
@@ -242,7 +243,6 @@ export default function Ratelimit(
         Math.max(0, Math.ceil((retryAt - Date.now()) / 1000)),
       );
       res.header('Retry-After', retryAfter);
-      if (!standardQuotaExceeded) res.header('RateLimit-Reset', retryAfter);
       res.status(429).json(new Errors.RateLimited());
       return;
     } else next();
