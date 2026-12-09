@@ -64,9 +64,8 @@ function looksLikeHtml(buffer: Buffer): boolean {
     .subarray(0, 512)
     .toString('utf8')
     .replace(/^\uFEFF/, '');
-  const first = head.search(/\S/);
-  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
-  return trimmed.startsWith('<!doctype html') || trimmed.startsWith('<html');
+  const first = head.search(/(^<\!doctype html|<html)/im);
+  return first !== -1;
 }
 
 function looksLikeSvg(buffer: Buffer): boolean {
@@ -74,19 +73,9 @@ function looksLikeSvg(buffer: Buffer): boolean {
     .subarray(0, 512)
     .toString('utf8')
     .replace(/^\uFEFF/, '');
-  const first = head.search(/\S/);
-  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
-  return trimmed.startsWith('<svg');
-}
-
-function looksLikeXml(buffer: Buffer): boolean {
-  const head = buffer
-    .subarray(0, 512)
-    .toString('utf8')
-    .replace(/^\uFEFF/, '');
-  const first = head.search(/\S/);
-  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
-  return trimmed.startsWith('<?xml');
+  // SVG files might start with an XML declaration, we'll hunt for '<svg' specifically.
+  const first = head.search(/^<svg/im);
+  return first !== -1;
 }
 
 function looksLikeJson(buffer: Buffer): boolean {
@@ -94,9 +83,9 @@ function looksLikeJson(buffer: Buffer): boolean {
     .subarray(0, 512)
     .toString('utf8')
     .replace(/^\uFEFF/, '');
-  const first = head.search(/\S/);
-  const trimmed = (first === -1 ? head : head.slice(first)).toLowerCase();
-  return trimmed.startsWith('{') || trimmed.startsWith('[');
+  const first = head.search(/^[\{\[]/);
+  // JSON must start with either '{' or '[' at the beginning of the buffer.
+  return first === 0;
 }
 
 function isTextBuffer(buffer: Buffer): boolean {
@@ -114,12 +103,14 @@ function isTextBuffer(buffer: Buffer): boolean {
 }
 
 async function detectExtension(buffer: Buffer): Promise<string> {
+  // file-type will pick up XML but not SVG files.
+  // If the SVG has an XML declaration, file-type will misidentify it as XML.
+  // so we need to check for SVG before asking file-type.
+  if (looksLikeSvg(buffer)) return 'svg';
   const detected = await fileTypeFromBuffer(buffer);
   if (!detected) {
     // No known binary signature — classify text content.
     if (looksLikeHtml(buffer)) return 'html';
-    if (looksLikeSvg(buffer)) return 'svg';
-    if (looksLikeXml(buffer)) return 'xml';
     if (looksLikeJson(buffer)) return 'json';
     if (isTextBuffer(buffer)) return 'txt';
     return 'bin';
