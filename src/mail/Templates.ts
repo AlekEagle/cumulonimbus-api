@@ -202,7 +202,7 @@ export async function sendPasswordResetRequest(
       {
         username: user.username,
         to: user.email,
-        resetUrl: `${process.env.FRONTEND_BASE_URL}/auth/reset-password?token=${resetToken}`,
+        resetUrl: `${process.env.FRONTEND_BASE_URL}/auth/reset-password?token=${resetToken}&username=${user.username}`,
       },
     );
     await transport!.sendMail({
