@@ -81,6 +81,8 @@ app.post(
 
     if (!user) return res.status(404).json(new Errors.InvalidUser());
 
+    if (user.bannedAt) return res.status(403).json(new Errors.Banned());
+
     const { token } = await generatePasswordResetToken(user.id);
     await sendPasswordResetRequest(user, token);
     logger.debug(
@@ -137,6 +139,8 @@ app.put(
 
     const user = await User.findByPk(resetToken.payload.sub);
     if (!user) return res.status(404).json(new Errors.InvalidUser());
+
+    if (user.bannedAt) return res.status(403).json(new Errors.Banned());
 
     if (
       Buffer.byteLength(req.body.password, 'utf-8') > MAX_PASSWORD_LENGTH_BYTES
