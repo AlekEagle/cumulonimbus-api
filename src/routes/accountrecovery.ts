@@ -126,8 +126,6 @@ app.put(
       Cumulonimbus.Structures.Success | Cumulonimbus.Structures.Error
     >,
   ) => {
-    if (await tokenBurner.isBurned(req.body.token))
-      return res.status(404).json(new Errors.InvalidVerificationToken());
     const resetToken = await validateToken(
       req.body.token,
       TokenPurpose.PASSWORD_RESET,
@@ -136,6 +134,8 @@ app.put(
       console.error(resetToken);
       return res.status(404).json(new Errors.InvalidVerificationToken());
     }
+    if (await tokenBurner.isBurned(req.body.token))
+      return res.status(404).json(new Errors.InvalidVerificationToken());
 
     const user = await User.findByPk(resetToken.payload.sub);
     if (!user) return res.status(404).json(new Errors.InvalidUser());
