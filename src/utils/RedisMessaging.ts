@@ -1,13 +1,6 @@
 import logger from './LogMachine.js';
 
-import { createClient } from 'redis';
-
-export interface RedisMessagingOptions {
-  host: string;
-  port: number;
-  user?: string;
-  pass?: string;
-}
+import type { RedisClientType } from 'redis';
 
 export interface RedisMessagingPayload<T = any> {
   type: string;
@@ -47,14 +40,11 @@ export type RedisMessagingErrorHandler = (
 ) => void | Promise<void>;
 
 export default class RedisMessaging {
-  protected client: ReturnType<typeof createClient>;
-  protected ready;
-
   protected handlers: Map<string, RedisMessagingHandler[]> = new Map();
   protected errorHandlers: RedisMessagingErrorHandler[] = [];
 
   constructor(
-    options?: RedisMessagingOptions,
+    protected client: RedisClientType,
     protected baseChannel: string = 'server:events',
     protected clientId: number = Number(process.env.INSTANCE!),
   ) {
@@ -62,40 +52,38 @@ export default class RedisMessaging {
       'Initializing RedisMessaging with base channel:',
       this.baseChannel,
     );
-    this.client = createClient({
-      socket: {
-        host: options?.host,
-        port: options?.port,
-      },
-      username: options?.user,
-      password: options?.pass,
-    });
 
-    this.ready = Promise.all([
-      this.client
-        .connect()
-        .then(() => true)
-        .catch(() => false),
-      this.client
-        .subscribe(this.baseChannel, this.handleMessage.bind(this))
-        .then(() => true)
-        .catch(() => false),
-    ]);
+    this.beginOpening().catch(() => {});
   }
 
-  protected async waitUntilReady(): Promise<void> {
-    const readyResult = await this.ready;
-    if (!readyResult[0])
-      throw new RedisMessagingError(
-        'Redis client failed to connect.',
-        RedisMessagingErrorCode.CLIENT_CONNECTION_FAILED,
-      );
-    if (!readyResult[1])
-      throw new RedisMessagingError(
-        'Redis client failed to subscribe.',
-        RedisMessagingErrorCode.CLIENT_SUBSCRIPTION_FAILED,
-      );
-    return;
+  protected async beginOpening(): Promise<void> {
+    if (!this.client.isOpen) {
+      try {
+        await this.client.connect();
+      } catch (err) {
+        logger.error('Failed to connect to Redis client:', err);
+        this.handleError(
+          this.baseChannel,
+          err as Error,
+          RedisMessagingErrorCode.CLIENT_CONNECTION_FAILED,
+        );
+        throw err;
+      }
+      try {
+        await this.client.subscribe(
+          this.baseChannel,
+          this.handleMessage.bind(this),
+        );
+      } catch (err) {
+        logger.error('Failed to subscribe to Redis channel:', err);
+        this.handleError(
+          this.baseChannel,
+          err as Error,
+          RedisMessagingErrorCode.CLIENT_SUBSCRIPTION_FAILED,
+        );
+        throw err;
+      }
+    }
   }
 
   protected async handleMessage(data: string, channel: string): Promise<void> {
@@ -320,7 +308,7 @@ export default class RedisMessaging {
    * @param data The payload of the message. MUST be serializable to JSON.
    */
   public async publish(type: string, data: any): Promise<void> {
-    await this.waitUntilReady(); // Don't catch this, let it throw if not ready.
+    await this.beginOpening();
     const channel = this.baseChannel;
     const message = JSON.stringify({ type, data, from: this.clientId });
     logger.debug(

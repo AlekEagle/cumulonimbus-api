@@ -6,7 +6,7 @@ import SessionChecker from '../middleware/SessionChecker.js';
 import BodyValidator, {
   ExtendedValidBodyTypes,
 } from '../middleware/BodyValidator.js';
-import { KillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import {
   generateTOTPSecret,
   verifyTOTP,
@@ -36,8 +36,7 @@ import SessionPermissionChecker, {
   PermissionFlags,
 } from '../middleware/SessionPermissionChecker.js';
 
-import { Request, Response, NextFunction } from 'express';
-import { errors as JoseErrors } from 'jose';
+import { Request, Response } from 'express';
 import ms from 'ms';
 import { randomUUID } from 'node:crypto';
 
@@ -46,7 +45,7 @@ logger.debug('Loading: Second Factor routes...');
 app.post(
   // MARK: POST /api/users/me/2fa/totp
   '/api/users/me/2fa/totp',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   Ratelimit({
@@ -86,7 +85,7 @@ app.post(
 app.post(
   // MARK: POST /api/users/me/2fa/totp/confirm
   '/api/users/me/2fa/totp/confirm',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   SessionPermissionChecker(), // Require a standard browser session
   BodyValidator({
@@ -109,11 +108,11 @@ app.post(
     );
     if (result instanceof Error) {
       logger.debug(`Invalid TOTP token: ${result.message}`);
-      return res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      return res.status(400).json(new Errors.InvalidSecondFactorResponse());
     } else {
       // Does the token belong to the current user? If not, reject it.
       if (result.payload.sub !== req.user.id)
-        return res.status(401).json(new Errors.InvalidSecondFactorResponse());
+        return res.status(400).json(new Errors.InvalidSecondFactorResponse());
       // Verify the TOTP code
       const totpVerifyResult = await verifyTOTP(
         req.body.code,
@@ -121,7 +120,7 @@ app.post(
         0,
       );
       if (!totpVerifyResult?.valid)
-        return res.status(401).json(new Errors.InvalidSecondFactorResponse());
+        return res.status(400).json(new Errors.InvalidSecondFactorResponse());
 
       const TOTPID = randomUUID();
 
@@ -159,7 +158,7 @@ app.post(
 app.post(
   // MARK: POST /api/users/me/2fa/webauthn
   '/api/users/me/2fa/webauthn',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   Ratelimit({
@@ -196,7 +195,7 @@ app.post(
 app.post(
   // MARK: POST /api/users/me/2fa/webauthn/confirm
   '/api/users/me/2fa/webauthn/confirm',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   SessionPermissionChecker(), // Require a standard browser session
   BodyValidator({
@@ -257,7 +256,7 @@ app.post(
 app.post(
   // MARK: POST /api/users/me/2fa/backup
   '/api/users/me/2fa/backup',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   Ratelimit({
@@ -285,7 +284,7 @@ app.post(
       logger.warn(
         `User ${req.user.username} (${req.user.id}) attempted to generate backup codes without having any second factors.`,
       );
-      return res.status(400).json(new Errors.EndpointRequiresSecondFactor());
+      return res.status(401).json(new Errors.EndpointRequiresSecondFactor());
     }
     // Generate backup codes
     const { codes, hashed } = await generateBackupCodes();
@@ -476,7 +475,7 @@ app.get(
 app.delete(
   // MARK: DELETE /api/users/me/2fa/all
   '/api/users/me/2fa/all',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   Ratelimit({
@@ -563,7 +562,7 @@ app.delete(
 app.delete(
   // MARK: DELETE /api/users/me/2fa/:id
   '/api/users/me/2fa/:id',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   Ratelimit({
@@ -668,7 +667,7 @@ app.delete(
 app.delete(
   // MARK: DELETE /api/users/me/2fa
   '/api/users/me/2fa',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
   BodyValidator({

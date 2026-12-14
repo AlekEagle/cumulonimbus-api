@@ -20,6 +20,7 @@ import {
   TOKEN_TYPE,
   EMAIL_VERIFICATION_TOKEN_EXPIRY,
   SECOND_FACTOR_INTERMEDIATE_TOKEN_EXPIRY,
+  PASSWORD_RESET_TOKEN_EXPIRY,
 } from './Constants.js';
 import { Request } from 'express';
 import { randomUUID } from 'node:crypto';
@@ -30,6 +31,7 @@ export enum TokenPurpose {
   TOTP_INTERMEDIATE,
   WEBAUTHN_INTERMEDIATE,
   REVERIFY_IDENTITY,
+  PASSWORD_RESET,
 }
 
 // This is the structure of the token
@@ -196,6 +198,20 @@ export async function generateSecondFactorIntermediateToken(
   return await blessToken(token);
 }
 
+// Generate a password reset token for the provided user.
+export async function generatePasswordResetToken(
+  subject: string,
+): Promise<TokenGenerationResult<{ secret: string }>> {
+  // Import certificates if they aren't already imported.
+  await importCertificates();
+  // Generate the token.
+  let token = generateBaseToken({}, TokenPurpose.PASSWORD_RESET)
+    .setJti(randomUUID())
+    .setSubject(subject)
+    .setExpirationTime(PASSWORD_RESET_TOKEN_EXPIRY);
+  return await blessToken(token);
+}
+
 export async function validateToken(
   token: string,
   purpose: TokenPurpose,
@@ -238,7 +254,7 @@ export function extractToken<T = Record<string, string>>(
 ): TokenStructure<T> {
   let t = token
     .split('.')
-    .filter((a, i) => i !== 2)
+    .filter((_, i) => i !== 2)
     .map((p) => JSON.parse(Buffer.from(p, 'base64').toString('utf8')));
   return { header: t[0], payload: t[1] };
 }

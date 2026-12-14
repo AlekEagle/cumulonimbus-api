@@ -14,7 +14,7 @@ import BodyValidator, {
 } from '../middleware/BodyValidator.js';
 import LimitOffset from '../middleware/LimitOffset.js';
 import KillSwitch from '../middleware/KillSwitch.js';
-import { KillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import {
   generateSecondFactorChallenge,
   type SecondFactorChallengeResponse,
@@ -41,7 +41,7 @@ logger.debug('Loading: Session Routes...');
 app.post(
   // MARK: POST /api/login
   '/api/login',
-  KillSwitch(KillSwitches.ACCOUNT_LOGIN),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_LOGIN),
   AutoTrim(['password']),
   BodyValidator({
     'username': new ExtendedValidBodyTypes().string(),
@@ -73,6 +73,7 @@ app.post(
           rememberMe?: boolean;
         }
       | {
+          'username': string;
           '2fa': SecondFactorChallengeResponse;
           'rememberMe'?: boolean;
         }
@@ -212,8 +213,8 @@ app.post(
 app.post(
   // MARK: POST /api/users/me/sessions
   '/api/users/me/sessions',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
-  KillSwitch(KillSwitches.ACCOUNT_LOGIN),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_LOGIN),
   ReverifyIdentity(),
   AutoTrim(),
   SessionPermissionChecker(), // Require a standard browser session
@@ -602,7 +603,7 @@ app.get(
 app.delete(
   // MARK: DELETE /api/users/me/sessions/me
   '/api/users/me/sessions/me',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.SESSION_MODIFY),
   async (
@@ -633,7 +634,7 @@ app.delete(
 app.delete(
   // MARK: DELETE /api/users/me/sessions/all
   '/api/users/me/sessions/all',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.SESSION_MODIFY),
   async (
@@ -719,7 +720,7 @@ app.delete(
   '/api/users/me/sessions/:sid',
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.SESSION_MODIFY),
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   async (
     req: Request<{ sid: string }>,
     res: Response<
@@ -803,7 +804,7 @@ app.delete(
 app.delete(
   // MARK: DELETE /api/users/me/sessions
   '/api/users/me/sessions',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.SESSION_MODIFY),
   BodyValidator({
@@ -846,6 +847,9 @@ app.delete(
   '/api/users/:uid/sessions',
   SessionChecker(true),
   SessionPermissionChecker(PermissionFlags.STAFF_MODIFY_SESSIONS),
+  BodyValidator({
+    ids: new ExtendedValidBodyTypes().array('string'),
+  }),
   async (
     req: Request<{ uid: string }, null, { ids: string[] }>,
     res: Response<

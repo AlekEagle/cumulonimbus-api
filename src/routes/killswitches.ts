@@ -2,11 +2,8 @@ import { app } from '../utils/app.js';
 import logger from '../utils/LogMachine.js';
 import { Errors } from '../utils/TemplateResponses.js';
 import ReverifyIdentity from '../middleware/ReverifyIdentity.js';
-import {
-  KillSwitches,
-  setKillSwitch,
-  getKillSwitches,
-} from '../utils/GlobalKillSwitches.js';
+import { setKillSwitch, getKillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import SessionPermissionChecker, {
   PermissionFlags,
 } from '../middleware/SessionPermissionChecker.js';
@@ -64,7 +61,7 @@ app.put(
       const killSwitch = Number(req.params.id);
 
       logger.info(
-        `User ${req.user.username} (${req.user.id}) enabled kill switch ${KillSwitches[killSwitch]}(${killSwitch})`,
+        `User ${req.user.username} (${req.user.id}) enabled kill switch ${Enums.KillSwitches[killSwitch]}(${killSwitch})`,
       );
 
       const result = await setKillSwitch(killSwitch, true);
@@ -97,7 +94,7 @@ app.delete(
       const killSwitch = Number(req.params.id);
 
       logger.info(
-        `User ${req.user.username} (${req.user.id}) disabled kill switch ${KillSwitches[killSwitch]}(${killSwitch})`,
+        `User ${req.user.username} (${req.user.id}) disabled kill switch ${Enums.KillSwitches[killSwitch]}(${killSwitch})`,
       );
 
       const result = await setKillSwitch(killSwitch, false);
@@ -132,7 +129,7 @@ app.delete(
       );
 
       await Promise.all(
-        Object.keys(KillSwitches)
+        Object.keys(Enums.KillSwitches)
           .filter((a) => !isNaN(Number(a)))
           .map((key) => setKillSwitch(Number(key), false)),
       );

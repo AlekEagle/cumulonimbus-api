@@ -11,7 +11,7 @@ import {
   LIBMAGIC_CONTAINERS,
 } from '../utils/Constants.js';
 import KillSwitch from '../middleware/KillSwitch.js';
-import { KillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import SessionPermissionChecker, {
   PermissionFlags,
 } from '../middleware/SessionPermissionChecker.js';
@@ -194,7 +194,7 @@ app.post(
   '/api/upload',
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.UPLOAD_FILE),
-  KillSwitch(KillSwitches.FILE_CREATE),
+  KillSwitch(Enums.KillSwitches.FILE_CREATE),
   Ratelimit({
     max: 100,
     window: ms('5m'),

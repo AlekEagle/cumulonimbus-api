@@ -427,7 +427,7 @@ app.delete(
       );
 
       // Return a success.
-      return res.status(200).json(new Success.DeleteInstruction());
+      return res.status(200).json(new Success.DeleteInstructions(count));
     } catch (e) {
       logger.error(e);
       return res.status(500).json(new Errors.Internal());

@@ -11,7 +11,7 @@ import BodyValidator, {
 } from '../middleware/BodyValidator.js';
 import LimitOffset from '../middleware/LimitOffset.js';
 import KillSwitch from '../middleware/KillSwitch.js';
-import { KillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import SessionPermissionChecker, {
   PermissionFlags,
 } from '../middleware/SessionPermissionChecker.js';
@@ -263,7 +263,7 @@ app.put(
   BodyValidator({
     name: 'string',
   }),
-  KillSwitch(KillSwitches.FILE_MODIFY),
+  KillSwitch(Enums.KillSwitches.FILE_MODIFY),
   Ratelimit({
     max: 5,
     window: ms('6h'),
@@ -352,7 +352,7 @@ app.delete(
   '/api/users/me/files/:id/name',
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.FILE_MODIFY),
-  KillSwitch(KillSwitches.FILE_MODIFY),
+  KillSwitch(Enums.KillSwitches.FILE_MODIFY),
   Ratelimit({
     max: 5,
     window: ms('6h'),
@@ -441,7 +441,7 @@ app.put(
     extension: 'string',
   }),
   SessionPermissionChecker(PermissionFlags.FILE_MODIFY),
-  KillSwitch(KillSwitches.FILE_MODIFY),
+  KillSwitch(Enums.KillSwitches.FILE_MODIFY),
   Ratelimit({
     max: 2,
     window: ms('12h'),
@@ -608,7 +608,7 @@ app.delete(
   '/api/users/me/files/all',
   ReverifyIdentity(),
   SessionPermissionChecker(),
-  KillSwitch(KillSwitches.FILE_DELETE),
+  KillSwitch(Enums.KillSwitches.FILE_DELETE),
   Ratelimit({
     max: 1,
     window: ms('3d'),
@@ -688,7 +688,7 @@ app.delete(
   '/api/users/me/files/:id',
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.FILE_MODIFY),
-  KillSwitch(KillSwitches.FILE_DELETE),
+  KillSwitch(Enums.KillSwitches.FILE_DELETE),
   async (
     req: Request<{ id: string }, null, null>,
     res: Response<
@@ -782,7 +782,7 @@ app.delete(
   '/api/users/me/files',
   SessionChecker(),
   SessionPermissionChecker(PermissionFlags.FILE_MODIFY),
-  KillSwitch(KillSwitches.FILE_DELETE),
+  KillSwitch(Enums.KillSwitches.FILE_DELETE),
   BodyValidator({
     ids: new ExtendedValidBodyTypes().array('string'),
   }),

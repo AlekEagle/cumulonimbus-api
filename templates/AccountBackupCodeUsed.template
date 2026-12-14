@@ -1,0 +1,50 @@
+--------- SUBJECT-TEMPLATE ---------
+You Used an Account Backup Code
+--------- END-SUBJECT-TEMPLATE ---------
+--------- HTML-TEMPLATE ---------
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <style>
+      :root {
+        font-family: Arial, sans-serif;
+      }
+      p {
+        font-size: 1.2em;
+      }
+
+      footer {
+        margin-top: 80px;
+        font-size: 0.8rem;
+      }
+    </style>
+  </head>
+  <body>
+    <p>Hey {{username}},</p>
+    <p>
+      We noticed that you used an account backup code to access your account. If you meant to do this, no worries! If you did not, please secure your account immediately.
+    </p>
+
+    <p>
+      If you needed to use a backup code because you lost access to all of your registered second factors, make sure to go in and register new ones and unregister any old ones.
+    </p>
+
+    <footer>
+      This email was sent to "{{to}}" because an account backup code was used. This
+      message can not be unsubscribed from.
+    </footer>
+  </body>
+</html>
+--------- END-HTML-TEMPLATE ---------
+--------- TEXT-TEMPLATE ---------
+Hey {{username}},
+
+We noticed that you used an account backup code to access your account. If you meant to do this, no worries! If you did not, please secure your account immediately.
+
+If you needed to use a backup code because you lost access to all of your registered second factors, make sure to go in and register new ones and unregister any old ones.
+
+This email was sent to "{{to}}" because an account backup code was used. This message can not be unsubscribed from.
+
+--------- END-TEXT-TEMPLATE ---------

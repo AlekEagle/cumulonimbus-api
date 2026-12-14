@@ -92,18 +92,15 @@ export default class BaseRatelimitStorage {
     throw new Error("Method 'prune' must be implemented in the subclass.");
   }
 
-  public get(subject: RatelimitSubject): Promise<RatelimitEntry | null> {
+  public get(_: RatelimitSubject): Promise<RatelimitEntry | null> {
     throw new Error("Method 'get' must be implemented in the subclass.");
   }
 
-  public has(subject: RatelimitSubject): Promise<boolean> {
+  public has(_: RatelimitSubject): Promise<boolean> {
     throw new Error("Method 'has' must be implemented in the subclass.");
   }
 
-  public set(
-    subject: RatelimitSubject,
-    data: RatelimitData,
-  ): Promise<RatelimitEntry> {
+  public set(_: RatelimitSubject, __: RatelimitData): Promise<RatelimitEntry> {
     throw new Error("Method 'set' must be implemented in the subclass.");
   }
 
@@ -111,10 +108,12 @@ export default class BaseRatelimitStorage {
    * Atomically get the entry for a subject, creating it with `data` if it doesn't exist.
    */
   public getOrCreate(
-    subject: RatelimitSubject,
-    data: RatelimitData,
+    _: RatelimitSubject,
+    __: RatelimitData,
   ): Promise<RatelimitEntry> {
-    throw new Error("Method 'getOrCreate' must be implemented in the subclass.");
+    throw new Error(
+      "Method 'getOrCreate' must be implemented in the subclass.",
+    );
   }
 
   /**
@@ -122,15 +121,17 @@ export default class BaseRatelimitStorage {
    * `data` supplies the entry's expiry and max so an entry that expired mid-flight is recreated validly.
    */
   public pushRequest(
-    subject: RatelimitSubject,
-    requestTime: number,
-    score: number,
-    data: RatelimitData,
+    _: RatelimitSubject,
+    __: number,
+    ___: number,
+    ____: RatelimitData,
   ): Promise<void> {
-    throw new Error("Method 'pushRequest' must be implemented in the subclass.");
+    throw new Error(
+      "Method 'pushRequest' must be implemented in the subclass.",
+    );
   }
 
-  public delete(subject: RatelimitSubject): Promise<RatelimitEntry | null> {
+  public delete(_: RatelimitSubject): Promise<RatelimitEntry | null> {
     throw new Error("Method 'delete' must be implemented in the subclass.");
   }
 }

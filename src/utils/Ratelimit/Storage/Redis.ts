@@ -5,33 +5,16 @@ import BaseRatelimitStorage, {
 } from './index.js';
 import logger from '../../LogMachine.js';
 
-import { createClient } from 'redis';
+import type { RedisClientType } from 'redis';
 
 export default class RedisRatelimitStorage extends BaseRatelimitStorage {
   public static subjectToKey(subject: RatelimitSubject): string {
     return `ratelimit:${subject.bucket}:${subject.subject}`;
   }
 
-  private client;
-  private ready;
-
-  constructor(options: {
-    host: string;
-    port: number;
-    user?: string;
-    pass?: string;
-  }) {
+  constructor(private client: RedisClientType) {
     logger.debug('Initializing RedisRatelimitStorage');
     super(0);
-    this.client = createClient({
-      socket: {
-        host: options.host,
-        port: options.port,
-      },
-      username: options.user,
-      password: options.pass,
-    });
-    this.ready = this.client.connect();
   }
 
   public async prune() {
@@ -40,7 +23,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
   }
 
   public async has(subject: RatelimitSubject) {
-    await this.ready;
+    if (!this.client.isOpen) await this.client.connect();
     return (
       (await this.client.exists(
         RedisRatelimitStorage.subjectToKey(subject),
@@ -49,7 +32,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
   }
 
   public async get(subject: RatelimitSubject) {
-    await this.ready;
+    if (!this.client.isOpen) await this.client.connect();
     const rawData = await this.client.hGetAll(
       RedisRatelimitStorage.subjectToKey(subject),
     );
@@ -75,7 +58,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
         `Cannot set ratelimit entry with non-positive TTL for entry (bucket: ${subject.bucket}, subject: ${subject.subject})`,
       );
     }
-    await this.ready;
+    if (!this.client.isOpen) await this.client.connect();
     await this.client
       .multi()
       .del(key)
@@ -94,7 +77,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
         `Cannot set ratelimit entry with non-positive TTL for entry (bucket: ${subject.bucket}, subject: ${subject.subject})`,
       );
     }
-    await this.ready;
+    if (!this.client.isOpen) await this.client.connect();
     const tx = this.client
       .multi()
       .hSetNX(key, 'max', String(data.max))
@@ -118,7 +101,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
   ) {
     const key = RedisRatelimitStorage.subjectToKey(subject);
     const expiresAt = data.expiresAt.getTime();
-    await this.ready;
+    if (!this.client.isOpen) await this.client.connect();
     await this.client
       .multi()
       .hIncrByFloat(key, `req:${requestTime}`, score)
@@ -131,7 +114,7 @@ export default class RedisRatelimitStorage extends BaseRatelimitStorage {
   public async delete(subject: RatelimitSubject) {
     const entry = await this.get(subject).catch(() => null);
     if (entry) {
-      await this.ready;
+      if (!this.client.isOpen) await this.client.connect();
       await this.client.del(RedisRatelimitStorage.subjectToKey(subject));
     }
     return entry;

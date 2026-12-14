@@ -5,7 +5,7 @@ export default function LimitOffset(
   max: number,
   defaultLimit: number = 50,
 ): RequestHandler {
-  return (req, res, next) => {
+  return (req, _, next) => {
     req.limit =
       req.query.limit &&
       parseInt(req.query.limit as string) >= min &&

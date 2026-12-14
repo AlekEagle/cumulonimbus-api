@@ -1,3 +1,4 @@
+import { redisClient } from './app.js';
 import {
   SECOND_FACTOR_TOTP_ALGORITHM,
   SECOND_FACTOR_BACKUP_CODE_ALGORITHM,
@@ -16,6 +17,8 @@ import {
   validateToken,
   TokenPurpose,
 } from './Token.js';
+import TokenBurner from './TokenBurner.js';
+import { sendAccountBackupCodeUsedEmail } from '../mail/Templates.js';
 
 import { generateSecret, generate, verify, createGuardrails } from 'otplib';
 import type { VerifyResult } from '@otplib/totp';
@@ -33,7 +36,10 @@ import { isoUint8Array } from '@simplewebauthn/server/helpers';
 import { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import ms from 'ms';
 
-const burnedIntermediateTokens: Set<string> = new Set();
+const intermediateTokenBurner = new TokenBurner(
+  redisClient,
+  TokenPurpose.REVERIFY_IDENTITY,
+);
 
 export interface BaseSecondFactorChallengeResponse {
   token: string;
@@ -244,7 +250,7 @@ export async function verifyWebAuthnRegistration(
       logger.debug(
         `User ${user.username} (${user.id}) attempted to use an expired 2FA WebAuthn registration token.`,
       );
-      res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      res.status(400).json(new Errors.InvalidSecondFactorResponse());
       return null;
     } else {
       logger.error(
@@ -257,13 +263,13 @@ export async function verifyWebAuthnRegistration(
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a non-2FA WebAuthn registration token (no challenge).`,
     );
-    res.status(401).json(new Errors.InvalidSecondFactorResponse());
+    res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return null;
   } else if (result.payload.sub !== user.id) {
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a 2FA WebAuthn registration token that does not belong to them.`,
     );
-    res.status(401).json(new Errors.InvalidSecondFactorResponse());
+    res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return null;
   } else {
     const verification = await verifyRegistrationResponse({
@@ -280,7 +286,7 @@ export async function verifyWebAuthnRegistration(
       logger.debug(
         `User ${user.username} (${user.id}) attempted to register a WebAuthn credential, but it was not able to be verified.`,
       );
-      res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      res.status(400).json(new Errors.InvalidSecondFactorResponse());
       return null;
     }
   }
@@ -299,7 +305,7 @@ export async function verifyWebAuthnAuthentication(
       logger.debug(
         `User ${user.username} (${user.id}) attempted to use an expired 2FA intermediate token.`,
       );
-      res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      res.status(400).json(new Errors.InvalidSecondFactorResponse());
       return false;
     } else {
       logger.error(
@@ -312,7 +318,7 @@ export async function verifyWebAuthnAuthentication(
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a 2FA intermediate token that does not belong to them.`,
     );
-    res.status(401).json(new Errors.InvalidSecondFactorResponse());
+    res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return false;
   } else {
     try {
@@ -330,7 +336,7 @@ export async function verifyWebAuthnAuthentication(
         logger.warn(
           `User ${user.username} (${user.id}) attempted to authenticate with a WebAuthn credential that does not exist.`,
         );
-        res.status(401).json(new Errors.InvalidSecondFactorResponse());
+        res.status(400).json(new Errors.InvalidSecondFactorResponse());
         return false;
       }
 
@@ -351,7 +357,7 @@ export async function verifyWebAuthnAuthentication(
         logger.warn(
           `User ${user.username} (${user.id}) attempted to authenticate with a WebAuthn credential, but it was not able to be verified.`,
         );
-        res.status(401).json(new Errors.InvalidSecondFactorResponse());
+        res.status(400).json(new Errors.InvalidSecondFactorResponse());
         return false;
       }
     } catch (e) {
@@ -381,26 +387,28 @@ export async function verifySecondFactor(
       logger.debug(
         `User ${user.username} (${user.id}) attempted to use an expired 2FA intermediate token.`,
       );
-      res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      res.status(400).json(new Errors.InvalidSecondFactorResponse());
       return false;
     } else {
       logger.error(
         `User ${user.username} (${user.id}) attempted to use an invalid 2FA intermediate token: ${tokenValidationResult.message}`,
       );
-      res.status(401).json(new Errors.InvalidSecondFactorResponse());
+      res.status(400).json(new Errors.InvalidSecondFactorResponse());
       return false;
     }
   } else if (tokenValidationResult.payload.sub !== user.id) {
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a 2FA intermediate token that does not belong to them.`,
     );
-    res.status(401).json(new Errors.InvalidSecondFactorResponse());
+    res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return false;
-  } else if (burnedIntermediateTokens.has(tokenValidationResult.payload.jti)) {
+  } else if (
+    await intermediateTokenBurner.isBurned(tokenValidationResult.payload.jti)
+  ) {
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a burned 2FA intermediate token.`,
     );
-    res.status(401).json(new Errors.InvalidSecondFactorResponse());
+    res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return false;
   } else
     switch (challenge.type) {
@@ -430,7 +438,7 @@ export async function verifySecondFactor(
           logger.debug(
             `User ${user.username} (${user.id}) attempted to use an invalid backup code.`,
           );
-          res.status(401).json(new Errors.InvalidSecondFactorResponse());
+          res.status(400).json(new Errors.InvalidSecondFactorResponse());
           return false;
         } else {
           // Find the backup code that was used and remove it, as well as update the twoFactorBackupCodeUsedAt field
@@ -440,7 +448,8 @@ export async function verifySecondFactor(
             ),
             twoFactorBackupCodeUsedAt: new Date(),
           });
-          burnedIntermediateTokens.add(tokenValidationResult.payload.jti);
+          await intermediateTokenBurner.burn(tokenValidationResult.payload.jti);
+          await sendAccountBackupCodeUsedEmail(user);
           return true;
         }
       case 'totp':
@@ -488,14 +497,16 @@ export async function verifySecondFactor(
             logger.debug(
               `User ${user.username} (${user.id}) successfully used a TOTP code.`,
             );
-            burnedIntermediateTokens.add(tokenValidationResult.payload.jti);
+            await intermediateTokenBurner.burn(
+              tokenValidationResult.payload.jti,
+            );
             return true;
           }
         }
         logger.debug(
           `User ${user.username} (${user.id}) attempted to use an invalid TOTP code.`,
         );
-        res.status(401).json(new Errors.InvalidSecondFactorResponse());
+        res.status(400).json(new Errors.InvalidSecondFactorResponse());
         return false;
       case 'webauthn':
         // Check if required fields are present
@@ -512,7 +523,7 @@ export async function verifySecondFactor(
           logger.error(
             `User ${user.username} (${user.id}) attempted to use a WebAuthn response without a challenge in the token.`,
           );
-          res.status(401).json(new Errors.InvalidSecondFactorResponse());
+          res.status(400).json(new Errors.InvalidSecondFactorResponse());
           return false;
         }
 
@@ -528,13 +539,13 @@ export async function verifySecondFactor(
           logger.debug(
             `User ${user.username} (${user.id}) successfully used a WebAuthn credential.`,
           );
-          burnedIntermediateTokens.add(tokenValidationResult.payload.jti);
+          await intermediateTokenBurner.burn(tokenValidationResult.payload.jti);
           return true;
         } else {
           logger.debug(
             `User ${user.username} (${user.id}) attempted to use an invalid WebAuthn response.`,
           );
-          res.status(401).json(new Errors.InvalidSecondFactorResponse());
+          res.status(400).json(new Errors.InvalidSecondFactorResponse());
           return false;
         }
       default:

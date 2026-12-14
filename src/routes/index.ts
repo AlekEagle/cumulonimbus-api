@@ -6,6 +6,7 @@ logger.debug('Route importer invoked! Routes are being imported...');
 
 // Import routes
 await import('./account.js');
+await import('./accountrecovery.js');
 await import('./domain.js');
 await import('./file.js');
 await import('./instruction.js');

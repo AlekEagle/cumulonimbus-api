@@ -1,6 +1,8 @@
 import logger from '../utils/LogMachine.js';
-import { sendFilesDeletionFailureEmail } from '../mail/FilesDeletionFailure.js';
-import { sendFilesDeletionSuccessEmail } from '../mail/FilesDeletionSuccess.js';
+import {
+  sendFilesDeletionFailureEmail,
+  sendFilesDeletionSuccessEmail,
+} from '../mail/Templates.js';
 import type User from '../DB/User.js';
 import { Worker } from 'node:worker_threads';
 import { join } from 'node:path';

@@ -12,8 +12,10 @@ import SubdomainFormatter from '../utils/SubdomainFormatter.js';
 import AutoTrim from '../middleware/AutoTrim.js';
 import Domain from '../DB/Domain.js';
 import User from '../DB/User.js';
+import SecondFactor from '../DB/SecondFactor.js';
 import {
   generateSessionToken,
+  generateEmailVerificationToken,
   nameSession,
   validateToken,
   TokenPurpose,
@@ -24,10 +26,9 @@ import BodyValidator, {
   ExtendedValidBodyTypes,
 } from '../middleware/BodyValidator.js';
 import LimitOffset from '../middleware/LimitOffset.js';
-import sendVerificationEmail from '../mail/EmailVerification.js';
-import { sendBannedNotice } from '../mail/BannedNotice.js';
+import { sendVerificationEmail, sendBannedNotice } from '../mail/Templates.js';
 import KillSwitch from '../middleware/KillSwitch.js';
-import { KillSwitches } from '../utils/GlobalKillSwitches.js';
+import { Enums } from 'cumulonimbus-types';
 import ReverifyIdentity from '../middleware/ReverifyIdentity.js';
 import Session from '../DB/Session.js';
 import SessionPermissionChecker, {
@@ -40,7 +41,6 @@ import { Request, Response } from 'express';
 import Bcrypt from 'bcrypt';
 import { Op } from 'sequelize';
 import ms from 'ms';
-import SecondFactor from '../DB/SecondFactor.js';
 import { randomUUID } from 'node:crypto';
 
 logger.debug('Loading: Account Routes...');
@@ -50,7 +50,10 @@ logger.debug('Loading: Account Routes...');
 app.post(
   // MARK: POST /api/register
   '/api/register',
-  KillSwitch([KillSwitches.ACCOUNT_CREATE, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
+  KillSwitch([
+    Enums.KillSwitches.ACCOUNT_CREATE,
+    Enums.KillSwitches.ACCOUNT_EMAIL_VERIFY,
+  ]),
   AutoTrim(['password']),
   BodyValidator({
     username: 'string',
@@ -144,11 +147,17 @@ app.post(
         req.body.rememberMe,
       );
 
+      // Generate the email verification token.
+      const { token: verificationToken } = await generateEmailVerificationToken(
+        userID,
+        req.body.email,
+      );
+
       // Send the verification email.
       const { success, error } = await sendVerificationEmail(
         req.body.email,
         req.body.username,
-        userID,
+        verificationToken,
       );
 
       // If the email failed to send, return an error 500.
@@ -291,7 +300,7 @@ app.get(
 app.put(
   // MARK: PUT /api/users/me/username
   '/api/users/me/username',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   ReverifyIdentity(),
   AutoTrim(),
@@ -407,7 +416,10 @@ app.put(
 app.put(
   // MARK: PUT /api/users/me/email
   '/api/users/me/email',
-  KillSwitch([KillSwitches.ACCOUNT_MODIFY, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
+  KillSwitch([
+    Enums.KillSwitches.ACCOUNT_MODIFY,
+    Enums.KillSwitches.ACCOUNT_EMAIL_VERIFY,
+  ]),
   ReverifyIdentity(),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   AutoTrim(),
@@ -449,7 +461,7 @@ app.put(
         `User ${req.user.username} (${req.user.id}) changed their email to ${req.body.email}. (Previously: ${req.user.email})`,
       );
 
-      const { success, error, tokenData } = await sendVerificationEmail(
+      const { success, error } = await sendVerificationEmail(
         req.body.email.toLowerCase(),
         req.user.username,
         req.user.id,
@@ -544,7 +556,7 @@ app.put(
 app.put(
   // MARK: PUT /api/users/me/verify
   '/api/users/me/verify',
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionChecker(),
   BodyValidator({
     token: 'string',
@@ -681,7 +693,10 @@ app.delete(
 app.get(
   // MARK: GET /api/users/me/verify
   '/api/users/me/verify',
-  KillSwitch([KillSwitches.ACCOUNT_MODIFY, KillSwitches.ACCOUNT_EMAIL_VERIFY]),
+  KillSwitch([
+    Enums.KillSwitches.ACCOUNT_MODIFY,
+    Enums.KillSwitches.ACCOUNT_EMAIL_VERIFY,
+  ]),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   SessionChecker(),
   Ratelimit({
@@ -785,7 +800,7 @@ app.put(
   BodyValidator({
     newPassword: 'string',
   }),
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   SessionPermissionChecker(PermissionFlags.ACCOUNT_MODIFY),
   Ratelimit({
     max: 5,
@@ -795,11 +810,17 @@ app.put(
     bucket: 'password-change',
   }),
   async (
-    req: Request<{}, null, { newPassword: string; confirmNewPassword: string }>,
+    req: Request<{}, null, { newPassword: string }>,
     res: Response<Cumulonimbus.Structures.User | Cumulonimbus.Structures.Error>,
   ) => {
     if (!req.user) return res.status(401).json(new Errors.InvalidSession());
     try {
+      if (
+        Buffer.byteLength(req.body.newPassword, 'utf-8') >
+        MAX_PASSWORD_LENGTH_BYTES
+      )
+        return res.status(400).json(new Errors.BodyTooLarge());
+
       logger.debug(
         `User ${req.user.username} (${req.user.id}) changed their password.`,
       );
@@ -829,11 +850,7 @@ app.put(
     newPassword: 'string',
   }),
   async (
-    req: Request<
-      { id: string },
-      null,
-      { newPassword: string; confirmNewPassword: string }
-    >,
+    req: Request<{ id: string }, null, { newPassword: string }>,
     res: Response<Cumulonimbus.Structures.User | Cumulonimbus.Structures.Error>,
   ) => {
     if (!req.user) return res.status(401).json(new Errors.InvalidSession());
@@ -843,6 +860,12 @@ app.put(
 
       // If the user does not exist, return a InvalidUser error.
       if (!user) return res.status(404).json(new Errors.InvalidUser());
+
+      if (
+        Buffer.byteLength(req.body.newPassword, 'utf-8') >
+        MAX_PASSWORD_LENGTH_BYTES
+      )
+        return res.status(400).json(new Errors.BodyTooLarge());
 
       logger.debug(
         `User ${req.user.username} (${req.user.id}) changed user ${user.username} (${user.id})'s password.`,
@@ -1038,7 +1061,7 @@ app.put(
     domain: 'string',
     subdomain: new ExtendedValidBodyTypes().string().notRequired(),
   }),
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_MODIFY),
   Ratelimit({
     max: 20,
     window: ms('1h'),
@@ -1101,7 +1124,6 @@ app.put(
     domain: 'string',
     subdomain: new ExtendedValidBodyTypes().string().notRequired(),
   }),
-  KillSwitch(KillSwitches.ACCOUNT_MODIFY),
   async (
     req: Request<{ id: string }, null, { domain: string; subdomain?: string }>,
     res: Response<Cumulonimbus.Structures.User | Cumulonimbus.Structures.Error>,
@@ -1149,7 +1171,7 @@ app.delete(
   '/api/users/me',
   ReverifyIdentity(),
   SessionPermissionChecker(), // Require a standard browser session
-  KillSwitch(KillSwitches.ACCOUNT_DELETE),
+  KillSwitch(Enums.KillSwitches.ACCOUNT_DELETE),
   async (
     req: Request,
     res: Response<

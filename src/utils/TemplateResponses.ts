@@ -261,6 +261,17 @@ export namespace Success {
     public readonly message: string = 'Verification Email Successfully Sent';
   }
 
+  export class SendPasswordReset implements Cumulonimbus.Structures.Success {
+    public readonly code = 'SEND_PASSWORD_RESET_SUCCESS';
+    public readonly message: string =
+      'Password Reset Request Successfully Sent';
+  }
+
+  export class PasswordReset implements Cumulonimbus.Structures.Success {
+    public readonly code = 'PASSWORD_RESET_SUCCESS';
+    public readonly message: string = 'Password Successfully Reset';
+  }
+
   export class VerifyEmail implements Cumulonimbus.Structures.Success {
     public readonly code = 'VERIFY_EMAIL_SUCCESS';
     public readonly message: string = 'Successfully Verified Email';
