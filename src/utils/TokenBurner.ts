@@ -19,16 +19,6 @@ export default class TokenBurner {
         logger.error('Failed to connect to Redis client:', err);
       });
     }
-
-    // Clear the burn cache for this token purpose in Redis.
-    this.client.keys(`burned:${TokenPurpose[this.purpose]}:*`).then((keys) => {
-      logger.debug(
-        `Clearing burn cache for ${TokenPurpose[this.purpose]} tokens in Redis.`,
-      );
-      if (keys.length > 0) {
-        this.client.del(keys);
-      }
-    });
   }
 
   public async isBurned(token: string): Promise<boolean> {
@@ -60,9 +50,13 @@ export default class TokenBurner {
       );
     }
 
+    // Use the expiration of the token to set the TTL in Redis.
     await this.client.set(
       `burned:${TokenPurpose[this.purpose]}:${extracted.payload.jti}`,
       '1',
+      {
+        EX: extracted.payload.exp - Math.floor(Date.now() / 1000),
+      },
     );
     this.burnCache.set(
       `burned:${TokenPurpose[this.purpose]}:${extracted.payload.jti}`,
