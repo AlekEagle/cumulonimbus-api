@@ -131,7 +131,7 @@ app.put(
       TokenPurpose.PASSWORD_RESET,
     );
     if (resetToken instanceof Error) {
-      console.error(resetToken);
+      console.debug(resetToken);
       return res.status(404).json(new Errors.InvalidVerificationToken());
     }
     if (await tokenBurner.isBurned(req.body.token))

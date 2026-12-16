@@ -402,9 +402,7 @@ export async function verifySecondFactor(
     );
     res.status(400).json(new Errors.InvalidSecondFactorResponse());
     return false;
-  } else if (
-    await intermediateTokenBurner.isBurned(tokenValidationResult.payload.jti)
-  ) {
+  } else if (await intermediateTokenBurner.isBurned(challenge.token)) {
     logger.warn(
       `User ${user.username} (${user.id}) attempted to use a burned 2FA intermediate token.`,
     );
@@ -448,7 +446,7 @@ export async function verifySecondFactor(
             ),
             twoFactorBackupCodeUsedAt: new Date(),
           });
-          await intermediateTokenBurner.burn(tokenValidationResult.payload.jti);
+          await intermediateTokenBurner.burn(challenge.token);
           await sendAccountBackupCodeUsedEmail(user);
           return true;
         }
@@ -497,9 +495,7 @@ export async function verifySecondFactor(
             logger.debug(
               `User ${user.username} (${user.id}) successfully used a TOTP code.`,
             );
-            await intermediateTokenBurner.burn(
-              tokenValidationResult.payload.jti,
-            );
+            await intermediateTokenBurner.burn(challenge.token);
             return true;
           }
         }
@@ -539,7 +535,7 @@ export async function verifySecondFactor(
           logger.debug(
             `User ${user.username} (${user.id}) successfully used a WebAuthn credential.`,
           );
-          await intermediateTokenBurner.burn(tokenValidationResult.payload.jti);
+          await intermediateTokenBurner.burn(challenge.token);
           return true;
         } else {
           logger.debug(
