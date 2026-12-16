@@ -73,7 +73,7 @@ export default async function parseTemplate(
   // Replace Mustache-style simple placeholders with actual values
   for (const [key, value] of Object.entries(placeholders)) {
     const regex = new RegExp(MUSTACHES.VALUE.replace('KEY_SENTINEL', key), 'g');
-    if (typeof value === 'boolean')
+    if (typeof value === 'boolean' && regex.test(html + text + subject))
       logger.warn(`Replacing boolean placeholder "${key}" with string value`);
     html = html.replace(regex, () => String(value));
     text = text.replace(regex, () => String(value));
@@ -86,17 +86,25 @@ export default async function parseTemplate(
       MUSTACHES.SECTION.replace(/KEY_SENTINEL/g, key),
       'g',
     );
-    html = html.replace(sectionRegex, () => (value ? '$1' : ''));
-    text = text.replace(sectionRegex, () => (value ? '$1' : ''));
-    subject = subject.replace(sectionRegex, () => (value ? '$1' : ''));
+    html = html.replace(sectionRegex, (_m, content) => (value ? content : ''));
+    text = text.replace(sectionRegex, (_m, content) => (value ? content : ''));
+    subject = subject.replace(sectionRegex, (_m, content) =>
+      value ? content : '',
+    );
 
     const invertedSectionRegex = new RegExp(
       MUSTACHES.INVERTED_SECTION.replace(/KEY_SENTINEL/g, key),
       'g',
     );
-    html = html.replace(invertedSectionRegex, () => (value ? '' : '$1'));
-    text = text.replace(invertedSectionRegex, () => (value ? '' : '$1'));
-    subject = subject.replace(invertedSectionRegex, () => (value ? '' : '$1'));
+    html = html.replace(invertedSectionRegex, (_m, content) =>
+      value ? '' : content,
+    );
+    text = text.replace(invertedSectionRegex, (_m, content) =>
+      value ? '' : content,
+    );
+    subject = subject.replace(invertedSectionRegex, (_m, content) =>
+      value ? '' : content,
+    );
   }
 
   // Unreplaced templates in HTML, text, and subject sections

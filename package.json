@@ -1,6 +1,6 @@
 {
   "name": "cumulonimbus-api",
-  "version": "7.0.1",
+  "version": "7.0.2",
   "description": "The API for Cumulonimbus.",
   "type": "module",
   "main": "dist/index.js",
@@ -16,7 +16,7 @@
     "url": "git+https://github.com/AlekEagle/cumulonimbus-api.git"
   },
   "author": "Alek Evans",
-  "license": "ISC",
+  "license": "GPL-3.0-only",
   "bugs": {
     "url": "https://github.com/AlekEagle/cumulonimbus-api/issues"
   },

@@ -22,6 +22,7 @@ import {
   SECOND_FACTOR_INTERMEDIATE_TOKEN_EXPIRY,
   PASSWORD_RESET_TOKEN_EXPIRY,
 } from './Constants.js';
+import logger from './LogMachine.js';
 import { Request } from 'express';
 import { randomUUID } from 'node:crypto';
 
@@ -85,7 +86,7 @@ async function blessToken<T = Record<string, string>>(
 export async function importCertificates() {
   // Do not re-import certificates if we already have them
   if (pubKey && privKey) {
-    console.warn('Certificates already imported, skipping re-import.');
+    logger.debug('Certificates already imported, skipping re-import.');
     return;
   }
   // Check if the certificates exist
